@@ -1,6 +1,6 @@
 # ReviewBar
 
-Menu bar inbox for asks to the @Graylog2/architecture GitHub team, sorted by whether the team still owes an answer.
+Menu bar inbox for asks to your GitHub teams (review requests and @-mentions), sorted by whether the team still owes an answer.
 
 ## Build & run
 
@@ -17,10 +17,14 @@ For development: `swift run` (Ctrl-C to stop).
 
 Start at login: System Settings → General → Login Items → `+` → ReviewBar.
 
+On first launch ReviewBar opens its Settings on the Teams page: tick the GitHub teams to watch
+(your teams are listed, grouped by organization). Until then the panel shows "Pick teams to watch…"
+and only "For you" is filled. There is no built-in default team.
+
 ## What it shows
 
-An inbox of asks to the @Graylog2/architecture team (PRs and issues that request the team's review
-or @-mention it), refreshed every 5 min, on wake and when the panel opens. Each item is in one tier:
+An inbox of asks to each watched team (PRs and issues that request the team's review or @-mention
+it), refreshed every 5 min (configurable), on wake and when the panel opens. Each item is in one tier:
 
 - **Needs our input**: the latest ask has no team-member reply yet. The menu bar badge counts these.
 - **A teammate has it**: a team member commented or reviewed after the latest ask.
@@ -124,16 +128,33 @@ conversation file that can't be read is moved aside to `<name>.json.bak`.
 
 Both `--dump` forms read and update `state.json`. The running app and `--dump` each keep their own copy of it in memory, so quit the app before running `--dump --summaries` (otherwise the app's next save drops the new summaries). Tests: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`
 
-## Config (optional)
+## Settings and config
 
-`~/.config/reviewbar/config.json` (read at launch):
+Settings (⌘, — also "Settings…" in the panel and the main window's toolbar):
+
+- **Teams**: your GitHub teams, grouped by organization and searchable. Ticking saves right away and
+  refreshes the inbox. A watched team you're no longer in stays listed as "not a member" until you
+  untick it. If the list can't load, the page says why (`gh auth login`, or
+  `gh auth refresh -s read:org` for the missing scope).
+- **General**: refresh interval, Ask Claude model and effort, and the status of your GitHub login and
+  the Claude Code CLI (re-checked live, so installing `claude` doesn't need a restart).
+
+Changes apply immediately. Dock icon while Settings is open.
+
+Settings are stored in `~/.config/reviewbar/config.json`, which you can also edit by hand (read at
+launch):
 
     { "teams": ["Graylog2/architecture"], "refreshMinutes": 5,
       "askModel": "opus", "askEffort": "high", "askMaxBudgetUSD": 2 }
 
-- `teams` (default `["Graylog2/architecture"]`), `refreshMinutes` (default 5, minimum 1)
-- `askModel` (default `opus`) and `askEffort` (default `high`) are passed to `claude --model` and `--effort`
-- `askMaxBudgetUSD` (default: none) is passed as `--max-budget-usd` when set and above 0
+- `teams`: no default. A missing key means "not chosen yet" (first run); `[]` means no teams.
+- `refreshMinutes` (default 5, minimum 1), `askModel` (default `opus`) and `askEffort` (default
+  `high`, passed to `claude --model` / `--effort`) are what Settings edits. Values outside Settings'
+  menus are kept and shown as "custom".
+- `askMaxBudgetUSD` (default: none) is hand-edit only; passed as `--max-budget-usd` when above 0.
+- Saving from Settings keeps keys it doesn't manage. A file that isn't valid JSON, or has a key of the
+  wrong type, is never overwritten: the panel and Settings show the error until you fix or delete it,
+  and `--dump` / `--ask` refuse to run. `--dump` prints `== No teams configured` when no team is set.
 
 ## Auth
 
@@ -155,7 +176,8 @@ because GUI apps don't get your shell PATH). The token needs `repo` and `read:or
 - `UserState.swift`: `state.json` persistence
 - `Text.swift`: mention matching, first sentence
 - `Dump.swift`: `--dump` output
-- `Config.swift`: config file and links
+- `Config.swift`: config file reading/writing (`ConfigStore`) and links
+- `UserTeams.swift`: your GitHub teams and the Teams settings rows
 - `Command.swift`, `GitHubRead.swift`, `GitHubLookup.swift`: command line parsing, `--gh-read` and the other read-only `--gh-*` lookups
 - `AskProtocol.swift`, `AskSession.swift`, `Conversation.swift`, `StreamingProcess.swift`: Ask Claude arguments, stream parsing, session, saved conversations
 - `Activity.swift`: the detail's activity list
@@ -167,3 +189,5 @@ because GUI apps don't get your shell PATH). The token needs `repo` and `read:or
 - `ReviewStore.swift`: app state, refresh timer, done/snooze actions
 - `ReviewPanel.swift`: the panel UI
 - `MainWindow.swift`, `DetailView.swift`, `AskView.swift`: the main window
+- `SettingsView.swift`: the Settings window (Teams, General)
+- `WindowPresence.swift`: Dock icon while a window is open, opening Settings from code
