@@ -92,7 +92,7 @@ struct ReviewPanel: View {
 
     /// One team: "Architecture inbox"; several teams get their own "@org/slug" sections.
     private var title: String {
-        let teams = store.config.teams
+        let teams = store.config.watchedTeams
         guard teams.count == 1, let slug = teams[0].split(separator: "/").last else { return "ReviewBar" }
         return Self.title(slug: String(slug))
     }

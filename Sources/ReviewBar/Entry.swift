@@ -60,7 +60,7 @@ enum Entry {
         let store = StateStore(url: StateStore.defaultURL)
         var state = store.load()
         let api = GitHubAPI()
-        let fetched = try await Refresher(api: api, teams: config.teams).fetch()
+        let fetched = try await Refresher(api: api, teams: config.watchedTeams).fetch()
 
         let now = Date()
         for item in fetched.personal { state.lastSeen[item.id] = now }
@@ -106,7 +106,7 @@ enum Entry {
         let process: StreamingProcess
         do { process = try StreamingProcess.claude() } catch { fail("error: claude not found", code: 1) }
         let api = GitHubAPI()
-        let fetched = try await Refresher(api: api, teams: config.teams).fetch()
+        let fetched = try await Refresher(api: api, teams: config.watchedTeams).fetch()
         let snapshot = buildInbox(
             itemsByTeam: fetched.itemsByTeam, personal: fetched.personal, teams: fetched.teams,
             state: StateStore(url: StateStore.defaultURL).load(), now: Date())

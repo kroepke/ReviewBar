@@ -67,9 +67,9 @@ final class ReviewStore: ObservableObject {
     let canAsk = (try? StreamingProcess.claude()) != nil
 
     init() {
-        refresher = Refresher(api: api, teams: config.teams)
+        refresher = Refresher(api: api, teams: config.watchedTeams)
         state = stateStore.load()
-        sidebarSelection = .tier(team: "@\(config.teams.first ?? "")", .needsInput)
+        sidebarSelection = config.watchedTeams.first.map { .tier(team: "@\($0)", .needsInput) } ?? .forYou
         queue = ProcessClaudeRunner().map { SummaryQueue(summarizer: Summarizer(runner: $0)) }
         Self.shared = self
 
