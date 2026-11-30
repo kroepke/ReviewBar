@@ -5,6 +5,7 @@ import ReviewBarCore
 struct ReviewPanel: View {
     @ObservedObject var store: ReviewStore
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openReviewBarSettings) private var openSettings
 
     /// Height of the scrollable sections, the fixed header + footer, and the screen's visible area.
     @State private var contentHeight: CGFloat = 0
@@ -39,6 +40,17 @@ struct ReviewPanel: View {
     @ViewBuilder
     private var sections: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let problem = store.configProblem {
+                HoverRow(action: { showSettings(.teams, store: store, open: openSettings) }) {
+                    Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 6)
+            } else if store.needsTeamSelection {
+                HoverRow(action: { showSettings(.teams, store: store, open: openSettings) }) {
+                    Text("Pick teams to watch…")
+                }
+                .padding(.top, 6)
+            }
             if let snapshot = store.snapshot {
                 if !snapshot.forYou.isEmpty {
                     ForYouSection(items: snapshot.forYou, store: store)
@@ -70,6 +82,14 @@ struct ReviewPanel: View {
             }
             .keyboardShortcut("o")
             .padding(.top, 6)
+            HoverRow(action: { showSettings(.teams, store: store, open: openSettings) }) {
+                HStack {
+                    Text("Settings…")
+                    Spacer()
+                    Text("⌘,").foregroundStyle(.secondary)
+                }
+            }
+            .keyboardShortcut(",")
             HoverRow(action: { NSApp.terminate(nil) }) {
                 HStack {
                     Text("Quit ReviewBar")

@@ -8,15 +8,22 @@ struct ReviewBarApp: App {
     var body: some Scene {
         MenuBarExtra {
             ReviewPanel(store: store)
+                .installsSettingsOpener()
         } label: {
             MenuBarLabel(store: store)
+                .installsSettingsOpener()
         }
         .menuBarExtraStyle(.window) // rounded panel like Tailscale, not a classic NSMenu
 
         Window("ReviewBar", id: "main") {
             MainWindow(store: store)
+                .installsSettingsOpener()
         }
         .defaultSize(width: 1100, height: 720)
+
+        Settings {
+            SettingsView(store: store)
+        }
     }
 }
 
@@ -34,14 +41,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct MenuBarLabel: View {
     @ObservedObject var store: ReviewStore
+    @Environment(\.openReviewBarSettings) private var openSettings
+    /// First run opens Settings once per launch; the label is the one view that always exists.
+    @MainActor private static var promptedThisLaunch = false
 
     var body: some View {
         let count = store.badge
         // Text with an interpolated Image renders reliably in the menu bar; an HStack often drops the text.
-        if count > 0 {
-            Text("\(Image(systemName: "arrow.triangle.pull")) \(count)")
-        } else {
-            Image(systemName: "arrow.triangle.pull")
+        Group {
+            if count > 0 {
+                Text("\(Image(systemName: "arrow.triangle.pull")) \(count)")
+            } else {
+                Image(systemName: "arrow.triangle.pull")
+            }
+        }
+        .task {
+            guard store.needsTeamSelection, !Self.promptedThisLaunch else { return }
+            Self.promptedThisLaunch = true
+            showSettings(.teams, store: store, open: openSettings)
         }
     }
 }

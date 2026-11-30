@@ -5,6 +5,7 @@ import ReviewBarCore
 /// The "ReviewBar" window: sidebar (per-team tiers, "For you"), item list, detail.
 struct MainWindow: View {
     @ObservedObject var store: ReviewStore
+    @Environment(\.openReviewBarSettings) private var openSettings
 
     var body: some View {
         NavigationSplitView {
@@ -26,12 +27,15 @@ struct MainWindow: View {
         }
         .navigationTitle("ReviewBar")
         .frame(minWidth: 820, minHeight: 480)
-        .background(WindowCloseObserver(onClose: { NSApp.setActivationPolicy(.accessory) }))
-        .onAppear {
-            NSApp.setActivationPolicy(.regular)
-            NSApp.activate(ignoringOtherApps: true)
+        .toolbar {
+            ToolbarItem {
+                Button { showSettings(.teams, store: store, open: openSettings) } label: {
+                    Label("Settings…", systemImage: "gearshape")
+                }
+                .help("Settings…")
+            }
         }
-        .onDisappear { NSApp.setActivationPolicy(.accessory) }
+        .tracksWindowPresence("main")
     }
 
     /// The selected item from the current list, or from anywhere (so it stays shown after Done/Snooze moves it).
@@ -253,37 +257,3 @@ func showMainWindow(on id: String?, store: ReviewStore, openWindow: OpenWindowAc
     NSApp.activate(ignoringOtherApps: true)
 }
 
-/// Calls `onClose` when the hosting window closes; `onDisappear` alone isn't guaranteed to fire.
-private struct WindowCloseObserver: NSViewRepresentable {
-    let onClose: () -> Void
-
-    func makeNSView(context: Context) -> NSView { ObservingView(onClose: onClose) }
-    func updateNSView(_ view: NSView, context: Context) {}
-
-    private final class ObservingView: NSView {
-        let onClose: () -> Void
-        private var observer: NSObjectProtocol?
-
-        init(onClose: @escaping () -> Void) {
-            self.onClose = onClose
-            super.init(frame: .zero)
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = nil
-            guard let window else { return }
-            let onClose = onClose
-            observer = NotificationCenter.default.addObserver(
-                forName: NSWindow.willCloseNotification, object: window, queue: .main
-            ) { _ in onClose() }
-        }
-
-        deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
-    }
-}

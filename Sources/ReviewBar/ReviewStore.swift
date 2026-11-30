@@ -141,6 +141,9 @@ final class ReviewStore: ObservableObject {
         return nil
     }
 
+    /// The signed-in user's GitHub teams, for the Teams settings page.
+    func userTeams() async throws -> [String] { try await api.userTeams() }
+
     /// Re-reads config.json for problems (Settings opened); a fixed file is picked up here.
     func reloadConfigProblem() {
         let load = configStore.load()
