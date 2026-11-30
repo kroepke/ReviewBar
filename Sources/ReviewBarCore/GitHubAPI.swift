@@ -60,16 +60,32 @@ public actor GitHubAPI: GitHubAPIProtocol {
     // MARK: - Transport
 
     private func send(_ req: URLRequest) async throws -> Data {
+        try await sendWithResponse(req).0
+    }
+
+    private func sendWithResponse(_ req: URLRequest) async throws -> (Data, HTTPURLResponse?) {
         var req = req
         req.setValue("Bearer \(try resolveToken())", forHTTPHeaderField: "Authorization")
         req.timeoutInterval = 20
         let (data, resp) = try await session.data(for: req)
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let http = resp as? HTTPURLResponse
+        let code = http?.statusCode ?? 0
         guard code == 200 else {
             if code == 401 { token = nil } // token rotated/revoked: re-read next time
             throw GitHubError.http(code, String(decoding: data.prefix(200), as: UTF8.self))
         }
-        return data
+        return (data, http)
+    }
+
+    /// GET one page of a paginated REST endpoint; returns the body and its `Link` header.
+    /// Only https://api.github.com URLs are accepted.
+    func getPage(_ url: URL) async throws -> (Data, String?) {
+        guard url.scheme == "https", url.host == "api.github.com" else { throw ReadError.invalidArguments }
+        var req = URLRequest(url: url)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        let (data, http) = try await sendWithResponse(req)
+        return (data, http?.value(forHTTPHeaderField: "Link"))
     }
 
     private func rest(_ path: String, query: [URLQueryItem] = [], accept: String = "application/vnd.github+json")
