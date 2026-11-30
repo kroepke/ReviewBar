@@ -90,4 +90,13 @@ import Testing
         #expect(json(u)["teams"] == nil)
         #expect((json(u)["refreshMinutes"] as? NSNumber)?.doubleValue == 5)
     }
+
+    @Test func saveDoesNotEscapeSlashes() throws {
+        let u = url()
+        var config = Config()
+        config.teams = ["Graylog2/architecture"]
+        try ConfigStore(url: u).save(config)
+        let text = String(decoding: try Data(contentsOf: u), as: UTF8.self)
+        #expect(text.contains("\"Graylog2/architecture\""))
+    }
 }

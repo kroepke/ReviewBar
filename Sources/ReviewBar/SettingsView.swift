@@ -27,6 +27,8 @@ struct SettingsView: View {
 private struct TeamsSettings: View {
     @ObservedObject var store: ReviewStore
     @State private var available: [String] = []
+    /// false until the user's team list has loaded once; until then nobody is "not a member".
+    @State private var membershipKnown = false
     @State private var loading = false
     @State private var loadError: TeamsLoadError?
     @State private var saveError: String?
@@ -55,7 +57,9 @@ private struct TeamsSettings: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
             List {
-                let rows = teamRows(available: available, watched: store.config.watchedTeams, filter: filter)
+                let rows = teamRows(
+                    available: available, watched: store.config.watchedTeams, filter: filter,
+                    membershipKnown: membershipKnown)
                 ForEach(rows.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }, id: \.self) { org in
                     let orgRows = rows[org] ?? []
                     DisclosureGroup(isExpanded: expansion(org, rows: orgRows)) {
@@ -108,6 +112,7 @@ private struct TeamsSettings: View {
         defer { loading = false }
         do {
             available = try await store.userTeams()
+            membershipKnown = true
             loadError = nil
         } catch {
             loadError = classifyTeamsError(error)

@@ -132,7 +132,7 @@ final class ReviewStore: ObservableObject {
         config = next
         if next.teams != old.teams {
             refresher = Refresher(api: api, teams: next.watchedTeams)
-            if isLoading { pendingRefresh = true } else { Task { await refresh() } }
+            requestRefresh()
         }
         if next.refreshMinutes != old.refreshMinutes { scheduleTimer() }
         if next.askModel != old.askModel || next.askEffort != old.askEffort {
@@ -144,6 +144,11 @@ final class ReviewStore: ObservableObject {
     /// The signed-in user's GitHub teams, for the Teams settings page.
     func userTeams() async throws -> [String] { try await api.userTeams() }
 
+    /// Refresh now, or right after the refresh that's running (which may use outdated teams).
+    private func requestRefresh() {
+        if isLoading { pendingRefresh = true } else { Task { await refresh() } }
+    }
+
     /// Re-reads config.json for problems (Settings opened); a fixed file is picked up here.
     func reloadConfigProblem() {
         let load = configStore.load()
@@ -153,7 +158,7 @@ final class ReviewStore: ObservableObject {
             config = load.config
             refresher = Refresher(api: api, teams: config.watchedTeams)
             scheduleTimer()
-            Task { await refresh() }
+            requestRefresh()
         }
     }
 

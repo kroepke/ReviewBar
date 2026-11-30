@@ -85,7 +85,7 @@ public struct ConfigStore {
         obj["refreshMinutes"] = config.refreshMinutes
         obj["askModel"] = config.askModel
         obj["askEffort"] = config.askEffort
-        let data = try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys])
+        let data = try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)

@@ -62,7 +62,10 @@ public struct TeamRow: Identifiable, Hashable {
 
 /// Rows for the Teams page, keyed by organization: every available team plus any watched team the
 /// user isn't (or is no longer) a member of. Matching is case-insensitive and keeps GitHub's spelling.
-public func teamRows(available: [String], watched: [String], filter: String) -> [String: [TeamRow]] {
+/// Until the user's team list has loaded (`membershipKnown == false`), nobody is flagged "not a member".
+public func teamRows(
+    available: [String], watched: [String], filter: String, membershipKnown: Bool = true
+) -> [String: [TeamRow]] {
     let watchedKeys = Set(watched.map { $0.lowercased() })
     let availableKeys = Set(available.map { $0.lowercased() })
     var names = available
@@ -78,7 +81,7 @@ public func teamRows(available: [String], watched: [String], filter: String) -> 
         rows[org, default: []].append(TeamRow(
             id: name, org: org, slug: slug,
             isWatched: watchedKeys.contains(name.lowercased()),
-            isMember: availableKeys.contains(name.lowercased())))
+            isMember: !membershipKnown || availableKeys.contains(name.lowercased())))
     }
     for org in rows.keys {
         rows[org]?.sort { $0.slug.localizedCaseInsensitiveCompare($1.slug) == .orderedAscending }

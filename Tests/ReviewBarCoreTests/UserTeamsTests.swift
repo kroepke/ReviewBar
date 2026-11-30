@@ -54,4 +54,9 @@ import Testing
         let byOrg = teamRows(available: ["Graylog2/architecture", "resurfaceio/core"], watched: [], filter: "resurf")
         #expect(byOrg.keys.sorted() == ["resurfaceio"])
     }
+
+    @Test func rowsAssumeMembershipUntilListLoaded() {
+        let rows = teamRows(available: [], watched: ["Graylog2/architecture"], filter: "", membershipKnown: false)
+        #expect(rows["Graylog2"]?.first?.isMember == true)
+    }
 }
