@@ -160,3 +160,19 @@ private func entry(_ item: InboxItem) -> InboxEntry {
         ])
     }
 }
+
+@Suite struct DumpNoTeamsTests {
+    @Test func dumpNoTeamsLine() {
+        #expect(dumpLines(InboxSnapshot(forYou: [], teams: []))
+            == ["== No teams configured (open ReviewBar Settings)"])
+    }
+
+    @Test func dumpNoTeamsComesAfterForYou() {
+        let item = makeItem()
+        #expect(dumpLines(InboxSnapshot(forYou: [item], teams: [])) == [
+            "== For you",
+            "  \(item.owner)/\(item.repo)#\(item.number) \(item.title)",
+            "== No teams configured (open ReviewBar Settings)",
+        ])
+    }
+}

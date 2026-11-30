@@ -363,4 +363,18 @@ private func value(after flag: String, in args: [String]) -> String? {
 private actor UpdateLog {
     var all: [Conversation] = []
     func add(_ c: Conversation) { all.append(c) }
+
+    @Test func setConfigAppliesToNextAsk() async {
+        let fake = FakeLineProcess([askFixtureLines()])
+        let (session, _) = makeSession(fake)
+        await ask(session, "First?")
+        var config = Config()
+        config.askModel = "sonnet"
+        config.askEffort = "low"
+        await session.setConfig(config)
+        await ask(session, "Second?")
+        #expect(value(after: "--model", in: fake.calls[0].arguments) == "opus")
+        #expect(value(after: "--model", in: fake.calls[1].arguments) == "sonnet")
+        #expect(value(after: "--effort", in: fake.calls[1].arguments) == "low")
+    }
 }

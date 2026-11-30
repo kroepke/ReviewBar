@@ -36,6 +36,13 @@ enum Entry {
         }
     }
 
+    /// The command-line modes refuse to run on a broken config.json instead of guessing.
+    private static func loadConfigOrFail() -> Config {
+        let load = ConfigStore().load()
+        if let message = load.problemMessage() { fail("error: \(message)", code: 1) }
+        return load.config
+    }
+
     private static func fail(_ message: String, code: Int32) -> Never {
         FileHandle.standardError.write(Data((message + "\n").utf8))
         exit(code)
@@ -56,7 +63,7 @@ enum Entry {
     }
 
     private static func dump(withSummaries: Bool) async throws {
-        let config = Config.load()
+        let config = loadConfigOrFail()
         let store = StateStore(url: StateStore.defaultURL)
         var state = store.load()
         let api = GitHubAPI()
@@ -102,7 +109,7 @@ enum Entry {
     }
 
     private static func ask(owner: String, repo: String, number: Int, question: String, resume: Bool) async throws {
-        let config = Config.load()
+        let config = loadConfigOrFail()
         let process: StreamingProcess
         do { process = try StreamingProcess.claude() } catch { fail("error: claude not found", code: 1) }
         let api = GitHubAPI()

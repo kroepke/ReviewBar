@@ -7,6 +7,9 @@ public func dumpLines(_ snapshot: InboxSnapshot) -> [String] {
         lines.append("== For you")
         for item in snapshot.forYou { lines.append("  \(ref(item))") }
     }
+    if snapshot.teams.isEmpty {
+        lines.append("== No teams configured (open ReviewBar Settings)")
+    }
     for team in snapshot.teams {
         lines.append("== \(team.team.handle) (badge \(team.needsInputCount))")
         for tier in Tier.allCases {

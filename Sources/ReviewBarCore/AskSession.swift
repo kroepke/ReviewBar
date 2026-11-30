@@ -5,7 +5,7 @@ import Foundation
 public actor AskSession {
     public private(set) var conversation: Conversation
     private let store: ConversationStore
-    private let config: Config
+    private var config: Config
     private let binaryPath: String
     private let makeProcess: @Sendable () -> LineProcess
     private let environment: [String: String]
@@ -39,6 +39,9 @@ public actor AskSession {
         env["PATH"] = "/usr/bin:/bin"
         return env
     }
+
+    /// Model/effort changes from Settings apply to the next question (a resumed session included).
+    public func setConfig(_ config: Config) { self.config = config }
 
     public func ask(
         _ question: String, item: InboxItem, ask: Ask, handle: String, diff: String?,
