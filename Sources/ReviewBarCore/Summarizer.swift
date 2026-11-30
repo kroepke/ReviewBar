@@ -131,7 +131,7 @@ public struct ProcessClaudeRunner: ClaudeRunner {
         workingDirectory = cwd
     }
 
-    static func findExecutable() -> URL? {
+    public static func findExecutable() -> URL? {
         candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
             .map { URL(fileURLWithPath: $0) }
     }

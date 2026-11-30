@@ -40,6 +40,11 @@ public struct ConfigLoad {
     /// Why the file couldn't be used, e.g. "not valid JSON"; nil when fine or absent.
     public var problem: String?
 
+    public init(config: Config, problem: String?) {
+        self.config = config
+        self.problem = problem
+    }
+
     public func problemMessage(path: String = Config.fileURL.path) -> String? {
         problem.map { "config.json couldn't be read: \($0) — fix or delete \(path)" }
     }

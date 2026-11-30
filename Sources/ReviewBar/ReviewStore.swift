@@ -44,14 +44,25 @@ final class ReviewStore: ObservableObject {
     /// Menu bar number: "Needs our input" items across teams.
     var badge: Int { snapshot?.badge ?? 0 }
 
-    let config = Config.load()
+    /// Current settings; change them only through `updateConfig`.
+    @Published private(set) var config: Config
+    /// Full message when config.json can't be used; team data stays off until it's fixed.
+    @Published private(set) var configProblem: String?
+    /// The Settings page to show when Settings is opened from code.
+    @Published var settingsTab: SettingsTab = .teams
+    /// First run: no team choice saved yet (and the file isn't broken).
+    var needsTeamSelection: Bool { configProblem == nil && config.teams == nil }
+
+    private let configStore = ConfigStore()
     private let api = GitHubAPI()
-    private let refresher: Refresher
+    private var refresher: Refresher
+    /// Teams changed while a refresh was running: refresh again when it ends.
+    private var pendingRefresh = false
     private let stateStore = StateStore(url: StateStore.defaultURL)
     private var state: UserState
     private var lastFetch: FetchResult?
     /// nil when `claude` isn't installed: cards keep their fallback text.
-    private let queue: SummaryQueue?
+    private var queue: SummaryQueue?
     private var timer: Timer?
     private var wakeObserver: NSObjectProtocol?
     private let conversationStore = ConversationStore(directory: ConversationStore.defaultDirectory)
@@ -64,20 +75,23 @@ final class ReviewStore: ObservableObject {
     /// Stop pressed before the session started its turn (while the diff was being fetched).
     private var stopBeforeStart: Set<String> = []
     /// false when the `claude` CLI isn't installed; the Ask input is replaced by a note.
-    let canAsk = (try? StreamingProcess.claude()) != nil
+    /// Re-checked on every refresh and when Settings opens (`recheckClaude`).
+    @Published private(set) var canAsk = false
+    /// Path of the `claude` binary found, for the General settings page.
+    @Published private(set) var claudePath: String?
 
     init() {
-        refresher = Refresher(api: api, teams: config.watchedTeams)
+        let load = ConfigStore().load()
+        config = load.config
+        configProblem = load.problemMessage()
+        refresher = Refresher(api: api, teams: load.problem == nil ? load.config.watchedTeams : [])
         state = stateStore.load()
-        sidebarSelection = config.watchedTeams.first.map { .tier(team: "@\($0)", .needsInput) } ?? .forYou
-        queue = ProcessClaudeRunner().map { SummaryQueue(summarizer: Summarizer(runner: $0)) }
+        sidebarSelection = load.config.watchedTeams.first.map { .tier(team: "@\($0)", .needsInput) } ?? .forYou
         Self.shared = self
 
         Task { [weak self] in await self?.start() }
 
-        timer = Timer.scheduledTimer(withTimeInterval: config.refreshMinutes * 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.refresh() }
-        }
+        scheduleTimer()
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -86,10 +100,72 @@ final class ReviewStore: ObservableObject {
     }
 
     private func start() async {
-        await queue?.setOnResult { [weak self] id, summary in
-            await self?.applySummary(id, summary)
-        }
+        await recheckClaude()
         await refresh()
+    }
+
+    private func scheduleTimer() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: config.refreshMinutes * 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.refresh() }
+        }
+    }
+
+    // MARK: - Settings
+
+    /// Applies a settings change: saves config.json, then refreshes / restarts the timer / updates
+    /// Ask sessions as needed. Returns an error message (and changes nothing) when saving fails.
+    @discardableResult
+    func updateConfig(_ change: (inout Config) -> Void) -> String? {
+        var next = config
+        change(&next)
+        guard next != config else { return nil }
+        do {
+            try configStore.save(next)
+        } catch ConfigError.unreadable(let reason) {
+            configProblem = ConfigLoad(config: config, problem: reason).problemMessage()
+            return configProblem
+        } catch {
+            return "Couldn't save config.json: \(error.localizedDescription)"
+        }
+        let old = config
+        config = next
+        if next.teams != old.teams {
+            refresher = Refresher(api: api, teams: next.watchedTeams)
+            if isLoading { pendingRefresh = true } else { Task { await refresh() } }
+        }
+        if next.refreshMinutes != old.refreshMinutes { scheduleTimer() }
+        if next.askModel != old.askModel || next.askEffort != old.askEffort {
+            for session in askSessions.values { Task { await session.setConfig(next) } }
+        }
+        return nil
+    }
+
+    /// Re-reads config.json for problems (Settings opened); a fixed file is picked up here.
+    func reloadConfigProblem() {
+        let load = configStore.load()
+        let wasBroken = configProblem != nil
+        configProblem = load.problemMessage()
+        if wasBroken, configProblem == nil {
+            config = load.config
+            refresher = Refresher(api: api, teams: config.watchedTeams)
+            scheduleTimer()
+            Task { await refresh() }
+        }
+    }
+
+    /// Finds (or loses) the `claude` CLI without a restart: enables summaries and Ask when it appears.
+    func recheckClaude() async {
+        let path = ProcessClaudeRunner.findExecutable()?.path
+        claudePath = path
+        canAsk = path != nil
+        if path != nil, queue == nil, let runner = ProcessClaudeRunner() {
+            let q = SummaryQueue(summarizer: Summarizer(runner: runner))
+            await q.setOnResult { [weak self] id, summary in await self?.applySummary(id, summary) }
+            queue = q
+        } else if path == nil {
+            queue = nil
+        }
     }
 
     /// Called when the panel opens; avoids hammering the search API (30 req/min limit).
@@ -101,7 +177,14 @@ final class ReviewStore: ObservableObject {
     func refresh() async {
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            if pendingRefresh {
+                pendingRefresh = false
+                Task { await refresh() }
+            }
+        }
+        await recheckClaude()
 
         let fetched: FetchResult
         do {
@@ -316,4 +399,9 @@ final class ReviewStore: ObservableObject {
             errorMessage = "Couldn't save state: \(error.localizedDescription)"
         }
     }
+}
+
+/// Pages of the Settings window.
+enum SettingsTab: Hashable {
+    case teams, general
 }
